@@ -50,6 +50,14 @@ class StorageTest(unittest.TestCase):
                 loaded = storage.load_words()
         self.assertEqual(loaded, [json.loads(json.dumps(word))])
 
+    def test_non_object_json_gives_empty_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "words.json"
+            for text in ("[]", "null", "5"):
+                path.write_text(text, encoding="utf-8")
+                with mock.patch.object(storage, "DATA_FILE", path):
+                    self.assertEqual(storage.load_words(), [])
+
     def test_broken_items_are_dropped(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "words.json"

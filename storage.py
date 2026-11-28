@@ -28,6 +28,10 @@ def load_words() -> list[dict]:
         # 파일이 비어 있거나 형식이 잘못돼도 프로그램이 멈추지 않게 한다.
         return []
 
+    # JSON은 올바르지만 최상위가 객체가 아닌 경우([] 또는 null 등)도 빈 목록으로 본다.
+    if not isinstance(data, dict):
+        return []
+
     words = data.get("words", [])
     if not isinstance(words, list):
         return []
