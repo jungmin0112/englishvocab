@@ -188,7 +188,7 @@ def kind_label(word):
 def cooldown_text(word, now=None):
     """다음 출제까지의 '쿨타임' 표시. (단어 탭에 보인다)
 
-    1분 뒤 / 10분 뒤 / 3일 뒤 (11/30) / 지금 가능 (1/5) / 오늘은 끝 (5/5)
+    1분 뒤 / 10분 뒤 / 3일 뒤 (11/30) / 지금 가능 (1/3) / 오늘은 끝 (3/3)
     """
     if now is None:
         now = now_utc()
