@@ -3,6 +3,7 @@
 이 파일의 함수는 print()나 input()을 쓰지 않는다.
 문제를 만들고, 채점하고, 결과를 계산하는 '계산'만 한다.
 화면에 보여주고 키보드 입력을 받는 일은 main.py(Gradio 웹 화면)가 한다.
+퀴즈 한 판의 진행(session)도 이 파일이 계산하고, main.py는 그 결과를 화면에 그리기만 한다.
 
 문제 하나는 아래 모양의 딕셔너리다.
 
@@ -12,6 +13,8 @@
 """
 
 import random
+
+import review
 
 CHOICE_COUNT = 4  # 객관식 보기 개수
 
@@ -117,3 +120,66 @@ def pick_rating(correct, choice=""):
     if choice in ("again", "hard", "easy"):
         return choice
     return "good"
+
+
+# ======================================================================
+# 퀴즈 한 판의 진행 (화면과 상관없는 계산)
+#
+# 한 판의 상태는 session 딕셔너리 하나에 담는다.
+#     {"questions": [...], "index": 0, "results": [...], "current": None}
+# ======================================================================
+
+def new_session(all_words, now=None):
+    """오늘 낼 단어로 퀴즈 한 판을 시작한다. 낼 단어가 없으면 None.
+
+    고른 단어의 '오늘 출제 횟수'는 여기서 1 올린다. (all_words 안의 단어가 바뀐다)
+    """
+    selected = review.select_words(all_words, now)
+    if not selected:
+        return None
+    review.mark_asked(selected, now)
+    questions = make_questions(selected, all_words)
+    return {"questions": questions, "index": 0, "results": [], "current": None}
+
+
+def current_question(session):
+    """지금 풀 문제."""
+    return session["questions"][session["index"]]
+
+
+def grade_current(session, answer):
+    """지금 문제를 채점하고 결과를 session["current"]에 적어 둔다. 정답이면 True."""
+    question = current_question(session)
+    correct = grade(question, answer)
+    session["current"] = {
+        "word": question["word"],
+        "meanings": question["meanings"],
+        "correct": correct,
+    }
+    return correct
+
+
+def rate_current(session, all_words, choice, now=None):
+    """평가를 FSRS에 반영하고 다음 문제로 넘어간다. 오답은 항상 Again.
+
+    choice: 정답일 때 사용자가 고른 "again" / "hard" / "good" / "easy"
+    퀴즈 도중 단어를 지우거나 이름을 바꿨다면 그 단어의 FSRS 기록은 건너뛴다.
+    """
+    current = session["current"]
+    rating = pick_rating(current["correct"], choice)
+    word = next((item for item in all_words if item["word"] == current["word"]), None)
+    if word is None:
+        current["next_due"] = "-"
+    else:
+        review.apply_rating(word, rating, now)
+        current["next_due"] = review.next_due_text(word, now)
+
+    current["rating"] = rating
+    session["results"].append(current)
+    session["current"] = None
+    session["index"] += 1
+
+
+def is_finished(session):
+    """모든 문제를 풀었는지."""
+    return session["index"] >= len(session["questions"])
