@@ -98,6 +98,38 @@ class GuiFlowTest(unittest.TestCase):
                 for w in walk(self.app.frame) if isinstance(w, tk.Button)}
         self.assertEqual(grid, {"Again": (0, 0), "Hard": (0, 1), "Good": (1, 0), "Easy": (1, 1)})
 
+    def test_객관식_보기도_2x2이고_좌우_간격이_같다(self):
+        self.app.start_quiz()
+        self.assertEqual(self.app.questions[0]["type"], "choice")
+        self.root.update()
+        buttons = [w for w in walk(self.app.answer_area) if isinstance(w, tk.Button)]
+        cells = sorted((w.grid_info()["row"], w.grid_info()["column"]) for w in buttons)
+        self.assertEqual(cells, [(0, 0), (0, 1), (1, 0), (1, 1)])
+        self.assert_symmetric(buttons)
+
+    def test_평가_버튼도_좌우_간격이_같다(self):
+        self.app.start_quiz()
+        question = self.app.questions[0]
+        self.app.submit(question["correct"])
+        self.root.update()
+        buttons = [w for w in walk(self.app.answer_area) if isinstance(w, tk.Button)]
+        self.assertEqual(len(buttons), 4)
+        self.assert_symmetric(buttons)
+
+    def assert_symmetric(self, buttons):
+        """왼쪽 가장자리, 두 열 사이, 오른쪽 가장자리 간격이 모두 같고 버튼 너비도 같다."""
+        area = self.app.answer_area
+        left = sorted(buttons, key=lambda w: w.winfo_rootx())
+        first, last = left[0], left[-1]
+        outer_left = first.winfo_rootx() - area.winfo_rootx()
+        outer_right = (area.winfo_rootx() + area.winfo_width()) - (last.winfo_rootx() + last.winfo_width())
+        # 같은 줄의 두 버튼 사이 간격은 양쪽 padx가 합쳐져서 바깥 간격의 2배다.
+        row0 = sorted((w for w in buttons if w.grid_info()["row"] == 0), key=lambda w: w.winfo_rootx())
+        between = row0[1].winfo_rootx() - (row0[0].winfo_rootx() + row0[0].winfo_width())
+        self.assertEqual(outer_left, outer_right)
+        self.assertEqual(between, 2 * outer_left)
+        self.assertEqual(len({w.winfo_width() for w in buttons}), 1)
+
     def test_복습할_단어가_없으면_시작_버튼_비활성(self):
         for word in self.words:
             word["asked_count"] = review.MAX_PER_DAY

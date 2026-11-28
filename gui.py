@@ -29,6 +29,7 @@ SAMPLE_WORDS = [
     {"word": "school", "meanings": ["학교"], "card": None},
 ]
 
+GAP = 6  # 버튼 사이·가장자리 간격(픽셀)
 RATING_NAMES = {"again": "Again", "hard": "Hard", "good": "Good", "easy": "Easy"}
 
 
@@ -134,9 +135,8 @@ class QuizApp:
         self.answer_area.pack(fill="x", pady=(0, 10))
 
         if question["type"] == "choice":
-            for choice in question["choices"]:
-                tk.Button(self.answer_area, text=choice, font=(FONT, 12),
-                          command=lambda c=choice: self.submit(c)).pack(fill="x", pady=2)
+            self.button_grid(self.answer_area,
+                             [(choice, lambda c=choice: self.submit(c)) for choice in question["choices"]])
         else:
             self.entry = tk.Entry(self.answer_area, font=(FONT, 14))
             self.entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
@@ -144,6 +144,21 @@ class QuizApp:
             self.entry.focus_set()
             tk.Button(self.answer_area, text="➜", font=(FONT, 14, "bold"),
                       command=lambda: self.submit(self.entry.get())).pack(side="left")
+
+    def button_grid(self, parent, items):
+        """버튼을 2x2 모양으로 배치한다. items: (글자, 눌렀을 때 할 일) 목록.
+
+        두 열의 너비를 똑같이(uniform) 나누고 틀 전체를 채워서,
+        왼쪽·가운데·오른쪽 간격이 모두 같아진다. 객관식 보기와 평가 버튼이 같이 쓴다.
+        """
+        grid = tk.Frame(parent)
+        grid.pack(fill="x")
+        for column in range(2):
+            grid.columnconfigure(column, weight=1, uniform="buttons")
+        for number, (text, command) in enumerate(items):
+            tk.Button(grid, text=text, font=(FONT, 18, "bold"), command=command).grid(
+                row=number // 2, column=number % 2, sticky="ew",
+                padx=GAP, pady=GAP, ipady=18)
 
     def submit(self, answer):
         """답을 채점하고, 정답이면 평가 버튼을, 오답이면 정답 안내를 보여준다."""
@@ -161,13 +176,8 @@ class QuizApp:
         if correct:
             tk.Label(self.answer_area, text="정답! 얼마나 쉬웠나요?",
                      font=(FONT, 12)).pack(pady=(0, 6))
-            buttons = tk.Frame(self.answer_area)
-            buttons.pack()
-            # 2x2 배치: 위 줄 Again·Hard, 아래 줄 Good·Easy
-            for number, (name, label) in enumerate(RATING_NAMES.items()):
-                tk.Button(buttons, text=label, font=(FONT, 12), width=12,
-                          command=lambda n=name: self.rate(n)).grid(
-                              row=number // 2, column=number % 2, padx=4, pady=3)
+            self.button_grid(self.answer_area,
+                             [(label, lambda n=name: self.rate(n)) for name, label in RATING_NAMES.items()])
         else:
             tk.Label(self.answer_area, text=f"오답. 등록된 뜻: {', '.join(question['meanings'])}",
                      font=(FONT, 12), fg="#c0392b").pack(pady=(0, 6))
