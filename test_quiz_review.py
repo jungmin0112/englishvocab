@@ -109,6 +109,7 @@ class SummaryAndRatingTest(unittest.TestCase):
         self.assertEqual(quiz.pick_rating(True), "good")
         self.assertEqual(quiz.pick_rating(True, "hard"), "hard")
         self.assertEqual(quiz.pick_rating(True, "easy"), "easy")
+        self.assertEqual(quiz.pick_rating(True, "again"), "again")  # 정답이어도 Again을 고를 수 있다
 
 
 class SelectWordsTest(unittest.TestCase):
@@ -213,6 +214,16 @@ class ApplyRatingTest(unittest.TestCase):
         a, t = self.rated(("good", timedelta(0)), ("good", timedelta(minutes=10)))
         b, _ = self.rated(("good", timedelta(0)), ("good", timedelta(minutes=10)))
         self.assertEqual(review.get_card(a).due, review.get_card(b).due)
+
+
+class NextDueDateTest(unittest.TestCase):
+    def test_신규_단어는_None(self):
+        self.assertIsNone(review.next_due_date(make_word("apple", ["사과"])))
+
+    def test_한국_날짜로_돌려준다(self):
+        word = make_word("apple", ["사과"])
+        review.apply_rating(word, "good", datetime(2026, 11, 28, 20, 0, tzinfo=UTC))  # 한국은 29일 05:00
+        self.assertEqual(review.next_due_date(word).isoformat(), "2026-11-29")
 
 
 if __name__ == "__main__":

@@ -109,10 +109,11 @@ def summarize(results):
 def pick_rating(correct, choice=""):
     """자기평가 등급을 정한다. (F-06)
 
-    오답은 항상 "again". 정답은 기본 "good"이고, 사용자가 "hard"나 "easy"를 고르면 그 값.
+    오답은 항상 "again". 정답은 기본 "good"이고, 사용자가
+    "again", "hard", "easy" 중 하나를 고르면 그 값을 쓴다.
     """
     if not correct:
         return "again"
-    if choice in ("hard", "easy"):
+    if choice in ("again", "hard", "easy"):
         return choice
     return "good"
