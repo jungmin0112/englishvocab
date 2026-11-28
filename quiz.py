@@ -129,12 +129,16 @@ def pick_rating(correct, choice=""):
 #     {"questions": [...], "index": 0, "results": [...], "current": None}
 # ======================================================================
 
-def new_session(all_words, now=None):
+def new_session(all_words, now=None, mode="basic"):
     """오늘 낼 단어로 퀴즈 한 판을 시작한다. 낼 단어가 없으면 None.
 
+    mode가 "basic"이면 복습 단어 위주의 기본 퀴즈, "new"이면 신규 단어 위주의 신규 단어 퀴즈다.
     고른 단어의 '오늘 출제 횟수'는 여기서 1 올린다. (all_words 안의 단어가 바뀐다)
     """
-    selected = review.select_words(all_words, now)
+    if mode == "new":
+        selected = review.select_new_words(all_words, now)
+    else:
+        selected = review.select_words(all_words, now)
     if not selected:
         return None
     review.mark_asked(selected, now)

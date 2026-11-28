@@ -90,7 +90,8 @@ with gr.Blocks(title="영어 단어 암기장") as demo:
             home_table = gr.Dataframe(headers=["단어", "상태", "쿨타임"], interactive=False,
                                       label="오늘의 단어")
             with gr.Row():
-                home_start_btn = gr.Button("퀴즈 시작", variant="primary")
+                home_start_btn = gr.Button("기본 퀴즈", variant="primary")
+                home_new_btn = gr.Button("신규 단어 퀴즈", variant="primary")
                 home_words_btn = gr.Button("단어 보기")
 
         # ---------------- 탭 2. 퀴즈 ----------------
@@ -98,7 +99,9 @@ with gr.Blocks(title="영어 단어 암기장") as demo:
             # 시작 화면
             with gr.Column(visible=True) as start_col:
                 start_info = gr.Markdown(elem_classes="center")
-                start_btn = gr.Button("퀴즈 시작", variant="primary")
+                with gr.Row():
+                    start_btn = gr.Button("기본 퀴즈", variant="primary")
+                    new_btn = gr.Button("신규 단어 퀴즈", variant="primary")
 
             # 문제 화면
             with gr.Column(visible=False) as question_col:
@@ -198,8 +201,8 @@ with gr.Blocks(title="영어 단어 암기장") as demo:
 
 
 # 퀴즈·홈 화면의 부품 전체. 핸들러는 이 중 바꿀 것만 딕셔너리로 돌려준다.
-QUIZ_PARTS = [session_state, main_tabs, home_info, home_table, home_start_btn,
-              start_info, start_btn, start_col, question_col, result_col,
+QUIZ_PARTS = [session_state, main_tabs, home_info, home_table, home_start_btn, home_new_btn,
+              start_info, start_btn, new_btn, start_col, question_col, result_col,
               progress_md, word_html, *choice_btns, skip_btn, short_row, answer_box,
               feedback_md, rating_col, next_btn, result_md, result_table]
 
@@ -225,11 +228,12 @@ def start_screen_parts():
     """홈 탭과 퀴즈 시작 화면의 '지금 가능한 단어' 안내를 새로 계산해 돌려준다."""
     all_words = load_words()
     now = review.now_utc()
-    ready = review.select_words(all_words, now, limit=len(all_words))
+    due_words, new_words = review.available_words(all_words, now)
+    ready = due_words + new_words
     soon = review.upcoming_words(all_words, now)
 
     if ready:
-        info = f"### 지금 가능한 단어 {len(ready)}개"
+        info = f"### 지금 가능한 단어 {len(ready)}개 (신규 {len(new_words)}개)"
         if soon:
             info += f" · 곧 가능한 단어 {len(soon)}개"
         if len(ready) > review.MAX_QUESTIONS:
@@ -247,6 +251,9 @@ def start_screen_parts():
         start_info: info,
         home_start_btn: gr.update(interactive=bool(ready)),
         start_btn: gr.update(interactive=bool(ready)),
+        # 신규 단어 퀴즈는 신규 단어가 있을 때만 누를 수 있다
+        home_new_btn: gr.update(interactive=bool(new_words)),
+        new_btn: gr.update(interactive=bool(new_words)),
     }
 
 
@@ -306,10 +313,13 @@ def show_result(session):
     return parts
 
 
-def start_quiz():
-    """퀴즈 한 판을 시작한다. 홈 탭에서 눌러도 퀴즈 탭으로 넘어간다."""
+def start_quiz(mode="basic"):
+    """퀴즈 한 판을 시작한다. mode: "basic"(기본 퀴즈) 또는 "new"(신규 단어 퀴즈).
+
+    홈 탭에서 눌러도 퀴즈 탭으로 넘어간다.
+    """
     all_words = load_words()
-    session = quiz.new_session(all_words)
+    session = quiz.new_session(all_words, mode=mode)
     if session is None:
         return show_start()
     save_words(all_words)  # 오늘 출제 횟수를 저장한다
@@ -468,12 +478,14 @@ with demo:
     words_tab.select(lambda refresh: refresh + 1, refresh_state, refresh_state)
 
     # 홈
-    home_start_btn.click(start_quiz, None, QUIZ_PARTS)
+    home_start_btn.click(lambda: start_quiz("basic"), None, QUIZ_PARTS)
+    home_new_btn.click(lambda: start_quiz("new"), None, QUIZ_PARTS)
     home_words_btn.click(lambda refresh: (gr.Tabs(selected="words"), refresh + 1),
                          refresh_state, [main_tabs, refresh_state])
 
     # 퀴즈
-    start_btn.click(start_quiz, None, QUIZ_PARTS)
+    start_btn.click(lambda: start_quiz("basic"), None, QUIZ_PARTS)
+    new_btn.click(lambda: start_quiz("new"), None, QUIZ_PARTS)
     for button in choice_btns:
         button.click(submit_answer, [button, session_state], QUIZ_PARTS)
     # 넘기기 = 모르는 단어. 빈 답으로 채점해 오답 처리하고 정답 뜻을 보여 준다.
