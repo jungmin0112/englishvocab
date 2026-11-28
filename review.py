@@ -26,7 +26,7 @@ from fsrs import Card, Rating, Scheduler, State
 KST = timezone(timedelta(hours=9))
 
 MAX_QUESTIONS = 15  # 한 번의 퀴즈에서 낼 수 있는 최대 문제 수
-MAX_PER_DAY = 5     # 같은 단어를 하루에 낼 수 있는 최대 횟수 (나중에 조정 가능)
+MAX_PER_DAY = 3     # 같은 단어를 하루에 낼 수 있는 최대 횟수 (나중에 조정 가능)
 
 # 복습 시기를 계산하는 FSRS 계산기. 같은 입력이면 같은 결과가 나오도록 fuzzing은 끈다.
 scheduler = Scheduler(enable_fuzzing=False)

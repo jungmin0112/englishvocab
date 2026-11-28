@@ -108,6 +108,7 @@ with gr.Blocks(title="영어 단어 암기장") as demo:
                     choice_btns = [gr.Button(visible=False) for _ in range(2)]
                 with gr.Row():
                     choice_btns += [gr.Button(visible=False) for _ in range(2)]
+                skip_btn = gr.Button("넘기기 (모르는 단어는 찍지 말고 넘기세요)", visible=False)
                 with gr.Row(visible=False) as short_row:
                     answer_box = gr.Textbox(show_label=False, placeholder="뜻을 입력하세요",
                                             scale=5)
@@ -199,7 +200,7 @@ with gr.Blocks(title="영어 단어 암기장") as demo:
 # 퀴즈·홈 화면의 부품 전체. 핸들러는 이 중 바꿀 것만 딕셔너리로 돌려준다.
 QUIZ_PARTS = [session_state, main_tabs, home_info, home_table, home_start_btn,
               start_info, start_btn, start_col, question_col, result_col,
-              progress_md, word_html, *choice_btns, short_row, answer_box,
+              progress_md, word_html, *choice_btns, skip_btn, short_row, answer_box,
               feedback_md, rating_col, next_btn, result_md, result_table]
 
 # 등록·수정 패널의 부품 전체
@@ -278,6 +279,7 @@ def show_question(session):
         next_btn: gr.update(visible=False),
         answer_box: "",
         short_row: gr.update(visible=question["type"] == "short"),
+        skip_btn: gr.update(visible=question["type"] == "choice"),
     })
     for number, button in enumerate(choice_btns):
         if question["type"] == "choice":
@@ -331,6 +333,7 @@ def submit_answer(answer, session):
     }
     for button in choice_btns:
         parts[button] = gr.update(visible=False)
+    parts[skip_btn] = gr.update(visible=False)
     # 가운데 단어 위에 정답이면 초록 동그라미, 오답이면 빨간 X를 크게 띄운다
     parts[word_html] = word_block(question["word"], "ok" if correct else "no")
     if correct:
@@ -473,6 +476,8 @@ with demo:
     start_btn.click(start_quiz, None, QUIZ_PARTS)
     for button in choice_btns:
         button.click(submit_answer, [button, session_state], QUIZ_PARTS)
+    # 넘기기 = 모르는 단어. 빈 답으로 채점해 오답 처리하고 정답 뜻을 보여 준다.
+    skip_btn.click(lambda session: submit_answer("", session), session_state, QUIZ_PARTS)
     submit_btn.click(submit_answer, [answer_box, session_state], QUIZ_PARTS)
     answer_box.submit(submit_answer, [answer_box, session_state], QUIZ_PARTS)
     for name, button in rating_btns.items():

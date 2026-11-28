@@ -148,10 +148,10 @@ class SelectWordsTest(unittest.TestCase):
         self.assertEqual(len(selected), 15)
         self.assertEqual(selected[0]["word"], "d19")  # 가장 오래 밀린 단어
 
-    def test_하루_5번까지만_출제(self):
-        self.assertEqual(review.MAX_PER_DAY, 5)
+    def test_하루_3번까지만_출제(self):
+        self.assertEqual(review.MAX_PER_DAY, 3)
         word = make_word("apple", ["사과"])
-        for expected in (True, True, True, True, True, False):
+        for expected in (True, True, True, False):
             self.assertEqual(review.select_words([word], self.NOW) == [word], expected)
             review.mark_asked([word], self.NOW)
 
@@ -220,7 +220,7 @@ class CooldownTextTest(unittest.TestCase):
     NOW = datetime(2026, 11, 28, 3, 0, tzinfo=UTC)  # 한국 11/28 12:00
 
     def test_신규_단어(self):
-        self.assertEqual(review.cooldown_text(make_word("w", ["뜻"]), self.NOW), "지금 가능 (0/5)")
+        self.assertEqual(review.cooldown_text(make_word("w", ["뜻"]), self.NOW), "지금 가능 (0/3)")
         self.assertEqual(review.kind_label(make_word("w", ["뜻"])), "신규")
 
     def test_학습_중이면_남은_분(self):
@@ -239,16 +239,16 @@ class CooldownTextTest(unittest.TestCase):
     def test_시간이_지나면_지금_가능과_출제_횟수(self):
         word = make_learning_word("w", self.NOW, "again")
         later = self.NOW + timedelta(minutes=5)
-        self.assertEqual(review.cooldown_text(word, later), "지금 가능 (0/5)")
+        self.assertEqual(review.cooldown_text(word, later), "지금 가능 (0/3)")
         review.mark_asked([word], later)
-        self.assertEqual(review.cooldown_text(word, later), "지금 가능 (1/5)")
+        self.assertEqual(review.cooldown_text(word, later), "지금 가능 (1/3)")
 
     def test_하루_한도를_채우면_오늘은_끝(self):
         word = make_learning_word("w", self.NOW, "again")
         later = self.NOW + timedelta(minutes=5)
         for _ in range(review.MAX_PER_DAY):
             review.mark_asked([word], later)
-        self.assertEqual(review.cooldown_text(word, later), "오늘은 끝 (5/5)")
+        self.assertEqual(review.cooldown_text(word, later), "오늘은 끝 (3/3)")
 
     def test_결과_표의_다음_복습(self):
         self.assertEqual(review.next_due_text(make_word("w", ["뜻"]), self.NOW), "-")
