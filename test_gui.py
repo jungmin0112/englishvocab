@@ -58,14 +58,54 @@ class GuiFlowTest(unittest.TestCase):
                 self.assertIn("다음 ➜", button_texts(app))
                 app.rate("again")
             else:
-                self.assertEqual(
-                    [t for t in button_texts(app)], ["Again", "Hard", "Good", "Easy"])
+                self.assertEqual(button_texts(app), ["Again", "Hard", "Good", "Easy"])
                 app.rate(correct_ratings[(solved // 2) % len(correct_ratings)])
             solved += 1
 
     def test_시작_화면은_복습할_단어_수를_보여준다(self):
         texts = [w.cget("text") for w in walk(self.app.frame) if isinstance(w, tk.Label)]
         self.assertIn("오늘 복습할 단어 6개", texts)
+        self.assertIn("등록된 단어 6개", texts)
+
+    def test_시작_화면에_두_목록과_종료_버튼(self):
+        tables = [w for w in walk(self.app.frame) if w.winfo_class() == "Treeview"]
+        self.assertEqual(len(tables), 2)
+        today_rows = [tables[0].item(i, "values") for i in tables[0].get_children()]
+        all_rows = [tables[1].item(i, "values") for i in tables[1].get_children()]
+        self.assertEqual(len(today_rows), 6)
+        self.assertEqual(today_rows[0][1], "신규")
+        self.assertEqual(len(all_rows), 6)
+        self.assertEqual(all_rows[0][2], "-")  # 신규 단어는 복습일이 없다
+        self.assertIn("종료", button_texts(self.app))
+        self.assertIn("퀴즈 시작", button_texts(self.app))
+
+    def test_종료_버튼은_창을_닫는다(self):
+        closed = []
+        self.root.destroy = lambda: closed.append(True)  # 실제로 닫으면 tearDown이 깨지므로 가로챈다
+        self.app.show_start()  # 버튼은 화면을 만들 때 destroy를 붙잡으므로 가로챈 뒤에 다시 그린다
+        exit_button = [w for w in walk(self.app.frame)
+                       if isinstance(w, tk.Button) and w.cget("text") == "종료"][0]
+        exit_button.invoke()
+        self.assertEqual(closed, [True])
+        del self.root.destroy
+
+    def test_평가_버튼은_2x2_배치(self):
+        self.app.start_quiz()
+        question = self.app.questions[0]
+        answer = question["correct"] if question["type"] == "choice" else question["meanings"][0]
+        self.app.submit(answer)
+        grid = {w.cget("text"): (w.grid_info()["row"], w.grid_info()["column"])
+                for w in walk(self.app.frame) if isinstance(w, tk.Button)}
+        self.assertEqual(grid, {"Again": (0, 0), "Hard": (0, 1), "Good": (1, 0), "Easy": (1, 1)})
+
+    def test_복습할_단어가_없으면_시작_버튼_비활성(self):
+        for word in self.words:
+            word["asked_count"] = review.MAX_PER_DAY
+            word["asked_date"] = review.today_kst().isoformat()
+        self.app.show_start()
+        start = [w for w in walk(self.app.frame)
+                 if isinstance(w, tk.Button) and w.cget("text") == "퀴즈 시작"][0]
+        self.assertEqual(str(start.cget("state")), "disabled")
 
     def test_문제_화면에_단어가_크게_나온다(self):
         self.app.start_quiz()
