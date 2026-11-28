@@ -1,7 +1,6 @@
-# 영어 단어장: 퀴즈·복습 모듈
+# 영어 단어장
 
-영어 단어 복습 퀴즈 프로그램 중 **퀴즈 모듈**과 **복습 모듈**입니다.
-단어 등록·저장 모듈(`words.py`, `storage.py`)과 통합하기 전에, 이 두 모듈만 따로 만들어 시험하는 저장소입니다.
+복습 퀴즈 중심 영어 단어장입니다. 단어 등록·저장(`words.py`, `storage.py`)과 퀴즈·복습(`quiz.py`, `review.py`)을 Gradio 웹 화면(`main.py`)으로 묶었습니다.
 
 ## 파일
 
@@ -9,8 +8,10 @@
 | --- | --- |
 | `review.py` | 오늘 낼 단어 고르기, 하루 출제 횟수 제한, FSRS로 복습 일정 계산 |
 | `quiz.py` | 문제 만들기(주관식·객관식), 채점, 결과 집계, 자기평가 등급 정하기. 화면 출력·입력은 하지 않음 |
-| `gui.py` | tkinter 퀴즈 화면(시작 → 문제 → 결과). 시작 화면에 오늘 복습 목록·등록 단어 목록·[퀴즈 시작]/[종료]. 샘플 단어를 메모리에서만 씀 |
-| `test_gui.py` | 화면 흐름 시험. 화면이 없으면 건너뜀 |
+| `main.py` | **프로그램을 켜는 파일.** Gradio 웹 화면: [퀴즈] 탭(시작 → 문제 → 결과)과 [단어] 탭(등록·목록·검색) |
+| `words.py` | 단어 등록, 중복 처리, 검색 (친구 담당) |
+| `storage.py` | `data/words.json`에 저장·불러오기. 복습 기록(card 등)도 그대로 보존 (친구 담당) |
+| `test_words_storage.py` | 단어·저장 모듈과 퀴즈 진행 시험 |
 | `console_test.py` | 단독 시험용 임시 콘솔. 샘플 단어를 메모리에서만 써서 끄면 기록이 사라짐 |
 | `test_quiz_review.py` | 단위 테스트 |
 
@@ -42,20 +43,20 @@
 
 ## 실행
 
-Python 3.10 이상이 필요합니다. (`fsrs` 6.3.2 기준)
+Python 3.10 이상이 필요합니다. (`fsrs` 6.3.2, `gradio` 6.32.0 기준)
 
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m unittest -v
-.\.venv\Scripts\python.exe gui.py
+.\.venv\Scripts\python.exe main.py
 ```
 
-- 윈도우 파이썬에는 tkinter가 기본 포함입니다. 리눅스에서는 `python3-tk`가 필요하고, 화면이 없으면 `xvfb-run python -m unittest`로 시험합니다.
+- `main.py`를 실행하면 브라우저에서 http://127.0.0.1:7860 이 열립니다. 저장 파일은 `data/words.json`입니다.
 - 콘솔 버전은 `console_test.py`로 그대로 쓸 수 있습니다. `console_test.py 3`처럼 숫자를 주면 샘플 단어 3개만 쓰고(주관식), 숫자가 없으면 6개를 씁니다(객관식).
 - 콘솔 메뉴 3번(시연)은 가상 날짜를 며칠 뒤로 옮겨 복습이 돌아오는 것을 보여 줍니다.
 
 ## 현재 상태
 
-- 검증한 것: 단위·화면 테스트 42개 통과(리눅스, 가상 화면 xvfb, Python 3.12, fsrs 6.3.2). 실제 윈도우 창으로 직접 눌러 본 확인은 아직 못 함.
-- 아직 안 한 것: 단어 등록·저장 모듈과의 통합, 윈도우 환경 실행 확인.
+- 검증한 것: 단위 테스트 38개 통과, 브라우저(Playwright)로 단어 4개 등록 → 퀴즈 4문제 → 결과 표 → 저장(card·출제 횟수 유지)까지 확인 (리눅스, Python 3.13, gradio 6.32.0, fsrs 6.3.2). 윈도우에서 직접 실행해 본 확인은 아직 못 함.
+- 아직 안 한 것: 윈도우 환경 실행 확인.
