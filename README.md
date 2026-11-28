@@ -9,6 +9,8 @@
 | --- | --- |
 | `review.py` | 오늘 낼 단어 고르기, 하루 출제 횟수 제한, FSRS로 복습 일정 계산 |
 | `quiz.py` | 문제 만들기(주관식·객관식), 채점, 결과 집계, 자기평가 등급 정하기. 화면 출력·입력은 하지 않음 |
+| `gui.py` | tkinter 퀴즈 화면(시작 → 문제 → 결과). 샘플 단어를 메모리에서만 씀 |
+| `test_gui.py` | 화면 흐름 시험. 화면이 없으면 건너뜀 |
 | `console_test.py` | 단독 시험용 임시 콘솔. 샘플 단어를 메모리에서만 써서 끄면 기록이 사라짐 |
 | `test_quiz_review.py` | 단위 테스트 |
 
@@ -34,7 +36,8 @@
 - "오늘"은 한국 시간(UTC+9) 날짜입니다. 저장하는 시각은 UTC 그대로입니다.
 - 등록된 단어가 4개 이상이면 전부 객관식(보기 4개), 4개 미만이면 전부 주관식입니다.
 - 주관식은 등록된 뜻과 띄어쓰기만 무시하고 똑같아야 정답입니다.
-- 정답은 자기평가 기본값이 Good이고 Hard·Easy로 바꿀 수 있습니다. 오답은 Again입니다. 객관식도 같습니다.
+- 문제를 풀 때마다 바로 FSRS에 반영합니다. 정답은 Again·Hard·Good·Easy 중 직접 고르고(`quiz.pick_rating`), 오답은 자동으로 Again입니다. 객관식도 같습니다.
+- 결과 화면 표: 단어 / 뜻 / 오답 여부 / FSRS(반영된 평가) / 다음 복습일(한국 날짜).
 - FSRS는 기본 설정이고, 간격을 무작위로 흩는 fuzzing은 끕니다.
 
 ## 실행
@@ -45,13 +48,14 @@ Python 3.10 이상이 필요합니다. (`fsrs` 6.3.2 기준)
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m unittest -v
-.\.venv\Scripts\python.exe console_test.py
+.\.venv\Scripts\python.exe gui.py
 ```
 
-- `console_test.py 3`처럼 숫자를 주면 샘플 단어 3개만 쓰고(주관식), 숫자가 없으면 6개를 씁니다(객관식).
+- 윈도우 파이썬에는 tkinter가 기본 포함입니다. 리눅스에서는 `python3-tk`가 필요하고, 화면이 없으면 `xvfb-run python -m unittest`로 시험합니다.
+- 콘솔 버전은 `console_test.py`로 그대로 쓸 수 있습니다. `console_test.py 3`처럼 숫자를 주면 샘플 단어 3개만 쓰고(주관식), 숫자가 없으면 6개를 씁니다(객관식).
 - 콘솔 메뉴 3번(시연)은 가상 날짜를 며칠 뒤로 옮겨 복습이 돌아오는 것을 보여 줍니다.
 
 ## 현재 상태
 
-- 검증한 것: 단위 테스트 29개 통과, 콘솔 전체 흐름을 자동 조작으로 확인(리눅스, Python 3.13, fsrs 6.3.2).
+- 검증한 것: 단위·화면 테스트 38개 통과(리눅스, 가상 화면 xvfb, Python 3.12, fsrs 6.3.2). 실제 윈도우 창으로 직접 눌러 본 확인은 아직 못 함.
 - 아직 안 한 것: 단어 등록·저장 모듈과의 통합, 윈도우 환경 실행 확인.

@@ -113,3 +113,11 @@ def apply_rating(word, rating_name, now=None):
     card, _review_log = scheduler.review_card(card, RATINGS[rating_name], review_datetime=now)
     word["card"] = card.to_dict()
     return word
+
+
+def next_due_date(word):
+    """단어의 다음 복습 날짜(한국 시간 기준 date). 아직 한 번도 평가하지 않은 신규 단어면 None."""
+    card = get_card(word)
+    if card is None:
+        return None
+    return card.due.astimezone(KST).date()
