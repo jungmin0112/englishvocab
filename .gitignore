@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+
+# 가상환경과 비밀 정보
+.venv/
+venv/
+.env
+.env.*
+
+# 개인 학습 기록
+/data/
