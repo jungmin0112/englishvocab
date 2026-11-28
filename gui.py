@@ -156,9 +156,9 @@ class QuizApp:
         for column in range(2):
             grid.columnconfigure(column, weight=1, uniform="buttons")
         for number, (text, command) in enumerate(items):
-            tk.Button(grid, text=text, font=(FONT, 16), command=command).grid(
+            tk.Button(grid, text=text, font=(FONT, 18, "bold"), command=command).grid(
                 row=number // 2, column=number % 2, sticky="ew",
-                padx=GAP, pady=GAP, ipady=12)
+                padx=GAP, pady=GAP, ipady=18)
 
     def submit(self, answer):
         """답을 채점하고, 정답이면 평가 버튼을, 오답이면 정답 안내를 보여준다."""
