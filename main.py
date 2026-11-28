@@ -42,7 +42,28 @@ CSS = """
         gap: 8px; border-bottom: 1px solid #e5e7eb; }
 .wrow.manage { grid-template-columns: 3fr 4fr 80px 3fr 70px 70px; }
 .wrow > * { min-width: 0 !important; }
+/* 퀴즈 가운데 큰 단어. 채점 뒤에는 그 위에 정답 ⭕ / 오답 X 표시를 겹쳐 띄운다 */
+.qword { position: relative; text-align: center; font-size: 48px; font-weight: bold;
+         padding: 56px 24px; }
+.mark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        pointer-events: none; animation: pop 0.2s ease-out; }
+.mark.ok { width: 190px; height: 190px; border: 16px solid rgba(22, 163, 74, 0.75);
+           border-radius: 50%; }
+.mark.no { font-size: 210px; line-height: 1; color: rgba(220, 38, 38, 0.75); }
+@keyframes pop { from { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+                 to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 """
+
+
+def word_block(word, mark=None):
+    """퀴즈 가운데 큰 단어 HTML. mark가 'ok'면 초록 동그라미, 'no'면 빨간 X를 위에 겹친다."""
+    if mark == "ok":
+        overlay = "<div class='mark ok'></div>"
+    elif mark == "no":
+        overlay = "<div class='mark no'>✕</div>"
+    else:
+        overlay = ""
+    return f"<div class='qword'>{html.escape(word)}{overlay}</div>"
 
 
 def word_dot(word):
@@ -251,8 +272,7 @@ def show_question(session):
     parts.update({
         session_state: session,
         progress_md: f"**{session['index'] + 1} / {total}**",
-        word_html: ("<div style='text-align:center;font-size:48px;font-weight:bold;"
-                    f"padding:24px'>{html.escape(question['word'])}</div>"),
+        word_html: word_block(question["word"]),
         feedback_md: "",
         rating_col: gr.update(visible=False),
         next_btn: gr.update(visible=False),
@@ -311,10 +331,12 @@ def submit_answer(answer, session):
     }
     for button in choice_btns:
         parts[button] = gr.update(visible=False)
+    # 가운데 단어 위에 정답이면 초록 동그라미, 오답이면 빨간 X를 크게 띄운다
+    parts[word_html] = word_block(question["word"], "ok" if correct else "no")
     if correct:
-        parts[feedback_md] = "정답! 얼마나 쉬웠나요?"
+        parts[feedback_md] = "얼마나 쉬웠나요?"
     else:
-        parts[feedback_md] = f"오답. 등록된 뜻: {', '.join(question['meanings'])}"
+        parts[feedback_md] = f"정답: {', '.join(question['meanings'])}"
     return parts
 
 
