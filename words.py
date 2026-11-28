@@ -147,3 +147,91 @@ def search_words(words: list[dict], keyword: str) -> list[dict]:
         if english_matched or meaning_matched:
             matched_words.append(word)
     return matched_words
+
+
+def delete_word(words: list[dict], english: str) -> bool:
+    """영어 단어 하나를 목록에서 지운다. 지웠으면 True, 없으면 False.
+
+    복습 기록(card 등)도 단어와 함께 사라진다. 대소문자는 무시하고 찾는다.
+    """
+    target = find_word(words, english)
+    if target is None:
+        return False
+    words.remove(target)
+    return True
+
+
+def update_word(words: list[dict], old_english: str, new_english: str,
+                new_meanings: list[str]) -> dict:
+    """단어의 철자와 뜻을 새 내용으로 바꾼다. 복습 기록(card 등)은 그대로 둔다.
+
+    뜻은 새로 입력한 목록으로 통째로 바꾸고, 띄어쓰기만 다른 같은 뜻은 한 번만 넣는다.
+    반환 {"status": ..., "word": 바뀐 뒤 철자}
+    status
+    - updated: 바꿨다.
+    - unchanged: 철자도 뜻도 그대로라 바뀐 것이 없다.
+    - not_found: old_english 단어가 없다.
+    - duplicate: 새 철자가 다른 단어와 같다. (아무것도 바꾸지 않는다)
+    - no_meanings: 새 뜻이 비어 있다. (아무것도 바꾸지 않는다)
+    """
+    target = find_word(words, old_english)
+    if target is None:
+        return {"status": "not_found", "word": old_english}
+
+    display_english = " ".join(new_english.split())
+    other = find_word(words, display_english)
+    if other is not None and other is not target:
+        return {"status": "duplicate", "word": other["word"]}
+
+    cleaned = {"word": display_english, "meanings": []}
+    add_meanings(cleaned, new_meanings)
+    if not cleaned["meanings"]:
+        return {"status": "no_meanings", "word": target["word"]}
+
+    if target["word"] == cleaned["word"] and target["meanings"] == cleaned["meanings"]:
+        return {"status": "unchanged", "word": target["word"]}
+    target["word"] = cleaned["word"]
+    target["meanings"] = cleaned["meanings"]
+    return {"status": "updated", "word": target["word"]}
+
+
+def parse_bulk_input(raw_english: str, raw_meanings: str) -> dict:
+    """여러 단어를 한 번에 등록하는 입력을 (영어, 뜻 목록) 짝으로 나눈다.
+
+    단어는 `/`로, 한 단어의 여러 뜻은 쉼표로 나눈다. 같은 순서끼리 짝을 짓는다.
+        영어  apple/ banana
+        한글  사과, 능금/ 바나나
+        -> [("apple", ["사과", "능금"]), ("banana", ["바나나"])]
+
+    반환 {"ok": True, "pairs": [...]} 또는 {"ok": False, "error": "오류 설명"}
+    하나라도 잘못되면 아무것도 등록하지 않도록 오류로 돌려준다.
+    """
+    english_parts = [part.strip() for part in raw_english.replace("／", "/").split("/")]
+    meaning_parts = [part.strip() for part in raw_meanings.replace("／", "/").split("/")]
+    # 끝에 붙은 / 때문에 생긴 빈 칸은 버린다. (예: 'apple/ banana/')
+    english_parts = [part for part in english_parts if part]
+    meaning_parts = [part for part in meaning_parts if part]
+
+    if not english_parts:
+        return {"ok": False, "error": "영어 단어를 입력해 주세요. 예: apple, look up"}
+    for english in english_parts:
+        if not is_valid_english(english):
+            return {"ok": False,
+                    "error": f"[{english}] 영어 단어를 다시 입력해 주세요. 예: apple, look up"}
+    if len(english_parts) != len(meaning_parts):
+        return {"ok": False,
+                "error": f"영어 {len(english_parts)}개, 뜻 {len(meaning_parts)}개로 개수가 달라요. "
+                         "단어마다 뜻을 / 로 나눠 같은 개수로 입력해 주세요."}
+
+    pairs = []
+    for english, raw in zip(english_parts, meaning_parts):
+        meanings = parse_meanings(raw)
+        if not meanings:
+            return {"ok": False, "error": f"[{english}] 뜻을 하나 이상 입력해 주세요."}
+        pairs.append((english, meanings))
+    return {"ok": True, "pairs": pairs}
+
+
+def register_many(words: list[dict], pairs: list[tuple[str, list[str]]]) -> list[dict]:
+    """(영어, 뜻 목록) 짝을 차례로 register_word로 등록하고, 결과 목록을 돌려준다."""
+    return [register_word(words, english, meanings) for english, meanings in pairs]

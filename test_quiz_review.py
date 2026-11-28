@@ -21,10 +21,22 @@ def make_word(text, meanings, **extra):
 
 
 def make_due_word(text, due_utc):
-    """복습 예정 시각이 due_utc인 단어를 만든다. (FSRS 카드를 직접 만들어 due만 바꾼다)"""
+    """복습 단계(Review)이고 복습 예정 시각이 due_utc인 단어를 만든다.
+
+    FSRS 카드를 직접 만들어 due와 상태만 바꾼다. 복습 단계는 '날짜' 기준으로 출제된다.
+    """
     word = make_word(text, ["뜻"])
     review.apply_rating(word, "good", due_utc - timedelta(days=1))
     word["card"]["due"] = due_utc.isoformat()
+    word["card"]["state"] = 2  # State.Review
+    word["card"]["step"] = None
+    return word
+
+
+def make_learning_word(text, now, rating="again"):
+    """now에 막 평가한 학습 중(Learning) 단어. Again이면 1분 뒤, Good이면 10분 뒤에 나온다."""
+    word = make_word(text, ["뜻"])
+    review.apply_rating(word, rating, now)
     return word
 
 
@@ -136,16 +148,17 @@ class SelectWordsTest(unittest.TestCase):
         self.assertEqual(len(selected), 15)
         self.assertEqual(selected[0]["word"], "d19")  # 가장 오래 밀린 단어
 
-    def test_하루_2번까지만_출제(self):
+    def test_하루_5번까지만_출제(self):
+        self.assertEqual(review.MAX_PER_DAY, 5)
         word = make_word("apple", ["사과"])
-        for expected in (True, True, False):
+        for expected in (True, True, True, True, True, False):
             self.assertEqual(review.select_words([word], self.NOW) == [word], expected)
             review.mark_asked([word], self.NOW)
 
     def test_다음_날이면_출제_횟수가_다시_시작된다(self):
         word = make_word("apple", ["사과"])
-        review.mark_asked([word], self.NOW)
-        review.mark_asked([word], self.NOW)
+        for _ in range(review.MAX_PER_DAY):
+            review.mark_asked([word], self.NOW)
         self.assertEqual(review.select_words([word], self.NOW), [])
         tomorrow = self.NOW + timedelta(days=1)
         self.assertEqual(review.select_words([word], tomorrow), [word])
@@ -164,6 +177,138 @@ class SelectWordsTest(unittest.TestCase):
         # 한국 시간 11/28 05:00 -> 복습일이 오늘이므로 대상
         after = datetime(2026, 11, 27, 20, 0, tzinfo=UTC)
         self.assertEqual(review.select_words([word], after), [word])
+
+
+class LearningWordTest(unittest.TestCase):
+    """학습 중인 단어(1분, 10분 단계)는 다음날로 넘기지 않고 '시각'이 되면 다시 나온다."""
+    NOW = datetime(2026, 11, 28, 3, 0, tzinfo=UTC)
+
+    def test_Again은_1분_뒤부터_다시_나온다(self):
+        word = make_learning_word("w", self.NOW, "again")
+        self.assertEqual(review.select_words([word], self.NOW), [])
+        self.assertEqual(review.select_words([word], self.NOW + timedelta(seconds=59)), [])
+        self.assertEqual(review.select_words([word], self.NOW + timedelta(minutes=1)), [word])
+
+    def test_처음_Good은_10분_뒤부터_다시_나온다(self):
+        word = make_learning_word("w", self.NOW, "good")
+        self.assertEqual(review.select_words([word], self.NOW + timedelta(minutes=9)), [])
+        self.assertEqual(review.select_words([word], self.NOW + timedelta(minutes=10)), [word])
+
+    def test_복습_단계는_시각이_아니라_날짜로_정한다(self):
+        # 복습 예정 = 한국 11/28 23:00. 같은 날 아침에도 대상이다.
+        due = datetime(2026, 11, 28, 14, 0, tzinfo=UTC)
+        word = make_due_word("w", due)
+        morning = datetime(2026, 11, 27, 23, 30, tzinfo=UTC)  # 한국 11/28 08:30
+        self.assertEqual(review.select_words([word], morning), [word])
+
+    def test_곧_나올_단어만_upcoming(self):
+        soon = make_learning_word("soon", self.NOW, "good")        # 10분 뒤
+        ready = make_learning_word("ready", self.NOW - timedelta(minutes=30), "again")
+        future = make_due_word("future", self.NOW + timedelta(days=3))
+        new = make_word("new", ["새"])
+        result = review.upcoming_words([soon, ready, future, new], self.NOW)
+        self.assertEqual([w["word"] for w in result], ["soon"])
+
+    def test_하루_한도를_채우면_upcoming에서도_빠진다(self):
+        soon = make_learning_word("soon", self.NOW, "good")
+        for _ in range(review.MAX_PER_DAY):
+            review.mark_asked([soon], self.NOW)
+        self.assertEqual(review.upcoming_words([soon], self.NOW), [])
+
+
+class CooldownTextTest(unittest.TestCase):
+    NOW = datetime(2026, 11, 28, 3, 0, tzinfo=UTC)  # 한국 11/28 12:00
+
+    def test_신규_단어(self):
+        self.assertEqual(review.cooldown_text(make_word("w", ["뜻"]), self.NOW), "지금 가능 (0/5)")
+        self.assertEqual(review.kind_label(make_word("w", ["뜻"])), "신규")
+
+    def test_학습_중이면_남은_분(self):
+        word = make_learning_word("w", self.NOW, "again")
+        self.assertEqual(review.cooldown_text(word, self.NOW), "1분 뒤")
+        word = make_learning_word("w", self.NOW, "good")
+        self.assertEqual(review.cooldown_text(word, self.NOW), "10분 뒤")
+        self.assertEqual(review.cooldown_text(word, self.NOW + timedelta(minutes=4)), "6분 뒤")
+        self.assertEqual(review.kind_label(word), "학습 중")
+
+    def test_복습_단계면_며칠_뒤와_날짜(self):
+        word = make_due_word("w", self.NOW + timedelta(days=3))
+        self.assertEqual(review.cooldown_text(word, self.NOW), "3일 뒤 (12/01)")
+        self.assertEqual(review.kind_label(word), "복습")
+
+    def test_시간이_지나면_지금_가능과_출제_횟수(self):
+        word = make_learning_word("w", self.NOW, "again")
+        later = self.NOW + timedelta(minutes=5)
+        self.assertEqual(review.cooldown_text(word, later), "지금 가능 (0/5)")
+        review.mark_asked([word], later)
+        self.assertEqual(review.cooldown_text(word, later), "지금 가능 (1/5)")
+
+    def test_하루_한도를_채우면_오늘은_끝(self):
+        word = make_learning_word("w", self.NOW, "again")
+        later = self.NOW + timedelta(minutes=5)
+        for _ in range(review.MAX_PER_DAY):
+            review.mark_asked([word], later)
+        self.assertEqual(review.cooldown_text(word, later), "오늘은 끝 (5/5)")
+
+    def test_결과_표의_다음_복습(self):
+        self.assertEqual(review.next_due_text(make_word("w", ["뜻"]), self.NOW), "-")
+        again = make_learning_word("w", self.NOW, "again")
+        self.assertEqual(review.next_due_text(again, self.NOW), "1분 뒤")
+        later = make_due_word("w", self.NOW + timedelta(days=3))
+        self.assertEqual(review.next_due_text(later, self.NOW), "2026-12-01")
+        today = make_due_word("w", self.NOW)
+        self.assertEqual(review.next_due_text(today, self.NOW), "2026-11-28 (오늘)")
+
+
+class QuizSessionTest(unittest.TestCase):
+    NOW = datetime(2026, 11, 28, 3, 0, tzinfo=UTC)
+
+    def make_words(self):
+        return [{"word": "apple", "meanings": ["사과"], "card": None},
+                {"word": "book", "meanings": ["책"], "card": None}]
+
+    def test_낼_단어가_없으면_세션도_없다(self):
+        self.assertIsNone(quiz.new_session([], self.NOW))
+
+    def test_한_판_진행(self):
+        all_words = self.make_words()  # 2개라 주관식
+        session = quiz.new_session(all_words, self.NOW)
+        self.assertEqual(len(session["questions"]), 2)
+        self.assertEqual(all_words[0]["asked_count"], 1)
+
+        while not quiz.is_finished(session):
+            question = quiz.current_question(session)
+            answer = question["meanings"][0] if question["word"] == "apple" else "틀림"
+            quiz.grade_current(session, answer)
+            quiz.rate_current(session, all_words, "easy", self.NOW)
+
+        by_word = {r["word"]: r for r in session["results"]}
+        self.assertTrue(by_word["apple"]["correct"])
+        self.assertEqual(by_word["apple"]["rating"], "easy")
+        self.assertFalse(by_word["book"]["correct"])
+        self.assertEqual(by_word["book"]["rating"], "again")  # 오답은 항상 Again
+        self.assertEqual(by_word["book"]["next_due"], "1분 뒤")
+        self.assertTrue(all(word["card"] is not None for word in all_words))
+
+    def test_틀린_단어는_다음_판에_1분_뒤부터_다시_나온다(self):
+        all_words = self.make_words()
+        session = quiz.new_session(all_words, self.NOW)
+        for _ in session["questions"]:
+            quiz.grade_current(session, "틀림")
+            quiz.rate_current(session, all_words, "good", self.NOW)
+        self.assertIsNone(quiz.new_session(all_words, self.NOW + timedelta(seconds=30)))
+        again = quiz.new_session(all_words, self.NOW + timedelta(minutes=1))
+        self.assertEqual(len(again["questions"]), 2)
+
+    def test_퀴즈_도중_지운_단어는_기록을_건너뛴다(self):
+        all_words = self.make_words()
+        session = quiz.new_session(all_words, self.NOW)
+        name = quiz.current_question(session)["word"]
+        quiz.grade_current(session, "아무거나")
+        all_words[:] = [w for w in all_words if w["word"] != name]  # 다른 탭에서 지웠다
+        quiz.rate_current(session, all_words, "good", self.NOW)
+        self.assertEqual(session["results"][0]["next_due"], "-")
+        self.assertEqual(session["index"], 1)
 
 
 class ApplyRatingTest(unittest.TestCase):
@@ -186,6 +331,14 @@ class ApplyRatingTest(unittest.TestCase):
         self.assertIsNone(word["card"])
         review.apply_rating(word, "good", self.T0)
         self.assertIsNotNone(word["card"])
+
+    def test_마지막_평가가_기록된다(self):
+        word = make_word("apple", ["사과"])
+        self.assertIsNone(word.get("last_rating"))
+        review.apply_rating(word, "hard", self.T0)
+        self.assertEqual(word["last_rating"], "hard")
+        review.apply_rating(word, "easy", self.T0 + timedelta(minutes=10))
+        self.assertEqual(word["last_rating"], "easy")
 
     def test_card는_json으로_저장하고_복원할_수_있다(self):
         word, t = self.rated(("good", timedelta(0)))

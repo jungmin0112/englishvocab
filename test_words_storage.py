@@ -1,4 +1,4 @@
-"""words.py, storage.py, main.py의 퀴즈 진행 부분을 시험한다. (화면은 띄우지 않는다)"""
+"""words.py, storage.py를 시험한다. (퀴즈 진행은 test_quiz_review.py)"""
 
 import json
 import tempfile
@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-import main
 import review
 import storage
 import words
@@ -67,32 +66,74 @@ class StorageTest(unittest.TestCase):
                 self.assertEqual([w["word"] for w in storage.load_words()], ["ok"])
 
 
-class QuizSessionTest(unittest.TestCase):
-    def make_words(self):
-        return [{"word": "apple", "meanings": ["사과"], "card": None},
-                {"word": "book", "meanings": ["책"], "card": None}]
+class EditDeleteTest(unittest.TestCase):
+    def make_list(self):
+        word_list = []
+        words.register_word(word_list, "apple", ["사과", "능금"])
+        words.register_word(word_list, "banana", ["바나나"])
+        word_list[0]["card"] = {"state": 2}  # 복습 기록이 있는 단어
+        word_list[0]["last_rating"] = "good"
+        return word_list
 
-    def test_no_words_means_no_session(self):
-        self.assertIsNone(main.new_session([], NOW))
+    def test_delete(self):
+        word_list = self.make_list()
+        self.assertTrue(words.delete_word(word_list, "APPLE"))
+        self.assertEqual([w["word"] for w in word_list], ["banana"])
+        self.assertFalse(words.delete_word(word_list, "apple"))
 
-    def test_full_round(self):
-        all_words = self.make_words()  # 2개라 주관식
-        session = main.new_session(all_words, NOW)
-        self.assertEqual(len(session["questions"]), 2)
-        self.assertEqual(all_words[0]["asked_count"], 1)
+    def test_update_replaces_meanings_and_keeps_review_record(self):
+        word_list = self.make_list()
+        result = words.update_word(word_list, "apple", "Apple", ["사과", "애플", "사 과"])
+        self.assertEqual(result["status"], "updated")
+        self.assertEqual(word_list[0]["word"], "Apple")
+        self.assertEqual(word_list[0]["meanings"], ["사과", "애플"])  # 능금은 사라지고, 같은 뜻은 한 번만
+        self.assertEqual(word_list[0]["card"], {"state": 2})
+        self.assertEqual(word_list[0]["last_rating"], "good")
 
-        while not main.is_finished(session):
-            question = main.current_question(session)
-            answer = question["meanings"][0] if question["word"] == "apple" else "틀림"
-            main.grade_current(session, answer)
-            main.rate_current(session, all_words, "easy", NOW)
+    def test_update_unchanged_duplicate_not_found(self):
+        word_list = self.make_list()
+        self.assertEqual(words.update_word(word_list, "apple", "apple", ["사과", "능금"])["status"], "unchanged")
+        self.assertEqual(words.update_word(word_list, "apple", "banana", ["사과"])["status"], "duplicate")
+        self.assertEqual(word_list[0]["word"], "apple")  # 바뀌지 않았다
+        self.assertEqual(words.update_word(word_list, "apple", "apple", [" "])["status"], "no_meanings")
+        self.assertEqual(words.update_word(word_list, "zzz", "zzz", ["뜻"])["status"], "not_found")
 
-        by_word = {r["word"]: r for r in session["results"]}
-        self.assertTrue(by_word["apple"]["correct"])
-        self.assertEqual(by_word["apple"]["rating"], "easy")
-        self.assertFalse(by_word["book"]["correct"])
-        self.assertEqual(by_word["book"]["rating"], "again")  # 오답은 항상 Again
-        self.assertTrue(all(word["card"] is not None for word in all_words))
+    def test_update_only_case_change_is_allowed(self):
+        word_list = self.make_list()
+        self.assertEqual(words.update_word(word_list, "apple", "APPLE", ["사과"])["status"], "updated")
+        self.assertEqual(word_list[0]["word"], "APPLE")
+
+
+class BulkRegisterTest(unittest.TestCase):
+    def test_parse_pairs_in_order(self):
+        parsed = words.parse_bulk_input("apple/ banana", "사과, 능금/ 바나나")
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(parsed["pairs"], [("apple", ["사과", "능금"]), ("banana", ["바나나"])])
+
+    def test_single_word_still_works(self):
+        parsed = words.parse_bulk_input("look up", "찾아보다")
+        self.assertEqual(parsed["pairs"], [("look up", ["찾아보다"])])
+
+    def test_trailing_slash_is_ignored(self):
+        parsed = words.parse_bulk_input("apple/ banana/", "사과/ 바나나/")
+        self.assertEqual(len(parsed["pairs"]), 2)
+
+    def test_count_mismatch_is_an_error(self):
+        parsed = words.parse_bulk_input("apple/ banana", "사과")
+        self.assertFalse(parsed["ok"])
+        self.assertIn("개수", parsed["error"])
+
+    def test_invalid_english_or_empty_meaning_is_an_error(self):
+        self.assertFalse(words.parse_bulk_input("apple/ 123", "사과/ 숫자")["ok"])
+        self.assertFalse(words.parse_bulk_input("", "사과")["ok"])
+        self.assertFalse(words.parse_bulk_input("apple/ banana", "사과/ ,")["ok"])
+
+    def test_register_many(self):
+        word_list = []
+        parsed = words.parse_bulk_input("apple/ banana/ apple", "사과/ 바나나/ 능금")
+        results = words.register_many(word_list, parsed["pairs"])
+        self.assertEqual([r["status"] for r in results], ["created", "created", "updated"])
+        self.assertEqual(word_list[0]["meanings"], ["사과", "능금"])
 
 
 if __name__ == "__main__":
