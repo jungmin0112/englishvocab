@@ -39,7 +39,7 @@ class QuizApp:
         self.frame = None
 
         root.title("영어 단어장 퀴즈")
-        root.geometry("500x450")
+        root.geometry("650x550")
         root.resizable(False, False)
         self.show_start()
 
@@ -55,20 +55,55 @@ class QuizApp:
 
     # ---------- 1. 시작 화면 ----------
 
+    def make_table(self, parent, columns, rows, height):
+        """제목줄과 스크롤바가 있는 표를 만든다. columns: (이름, 제목, 너비) 목록. 표가 든 틀(Frame)을 돌려준다."""
+        holder = tk.Frame(parent)
+        table = ttk.Treeview(holder, columns=[c[0] for c in columns], show="headings", height=height)
+        scroll = ttk.Scrollbar(holder, orient="vertical", command=table.yview)
+        table.configure(yscrollcommand=scroll.set)
+        for name, title, width in columns:
+            table.heading(name, text=title)
+            table.column(name, width=width, anchor="center")
+        for row in rows:
+            table.insert("", "end", values=row)
+        scroll.pack(side="right", fill="y")
+        table.pack(side="left", fill="both", expand=True)
+        return holder
+
     def show_start(self):
         screen = self.new_screen()
-        count = len(review.select_words(self.words, review.now_utc()))
+        today_words = review.select_words(self.words, review.now_utc())
 
-        tk.Label(screen, text="영어 단어장", font=(FONT, 24, "bold")).pack(pady=(60, 10))
-        if count > 0:
-            tk.Label(screen, text=f"오늘 복습할 단어 {count}개", font=(FONT, 14)).pack(pady=10)
-        else:
-            tk.Label(screen, text="오늘 복습할 단어가 없습니다", font=(FONT, 14)).pack(pady=10)
+        tk.Label(screen, text="영어 단어장", font=(FONT, 22, "bold")).pack(pady=(0, 8))
 
-        start = tk.Button(screen, text="퀴즈 시작", font=(FONT, 14), command=self.start_quiz)
-        start.pack(pady=20)
-        if count == 0:
+        # 버튼은 아래쪽에 먼저 자리를 잡아 둔다. (표가 늘어나도 잘리지 않게)
+        buttons = tk.Frame(screen)
+        buttons.pack(side="bottom", pady=(10, 0))
+        start = tk.Button(buttons, text="퀴즈 시작", font=(FONT, 13), width=12, command=self.start_quiz)
+        start.pack(side="left", padx=6)
+        tk.Button(buttons, text="종료", font=(FONT, 13), width=12,
+                  command=self.root.destroy).pack(side="left", padx=6)
+        if not today_words:
             start.config(state="disabled")
+
+        # 오늘 복습할 단어 (실제로 이번 퀴즈에 나올 단어)
+        tk.Label(screen, text=f"오늘 복습할 단어 {len(today_words)}개", font=(FONT, 12, "bold"),
+                 anchor="w").pack(fill="x")
+        rows = [(word["word"], "신규" if word.get("card") is None else "복습")
+                for word in today_words]
+        self.make_table(screen, (("word", "단어", 200), ("state", "상태", 100)),
+                        rows, height=5).pack(fill="x", pady=(2, 10))
+
+        # 등록된 단어 전체
+        tk.Label(screen, text=f"등록된 단어 {len(self.words)}개", font=(FONT, 12, "bold"),
+                 anchor="w").pack(fill="x")
+        rows = []
+        for word in self.words:
+            due = review.next_due_date(word)
+            rows.append((word["word"], ", ".join(word["meanings"]),
+                         "-" if due is None else due.isoformat()))
+        self.make_table(screen, (("word", "단어", 120), ("meanings", "뜻", 200), ("due", "다음 복습일", 120)),
+                        rows, height=6).pack(fill="both", expand=True, pady=2)
 
     def start_quiz(self):
         now = review.now_utc()
@@ -128,9 +163,11 @@ class QuizApp:
                      font=(FONT, 12)).pack(pady=(0, 6))
             buttons = tk.Frame(self.answer_area)
             buttons.pack()
-            for name, label in RATING_NAMES.items():
-                tk.Button(buttons, text=label, font=(FONT, 12), width=8,
-                          command=lambda n=name: self.rate(n)).pack(side="left", padx=3)
+            # 2x2 배치: 위 줄 Again·Hard, 아래 줄 Good·Easy
+            for number, (name, label) in enumerate(RATING_NAMES.items()):
+                tk.Button(buttons, text=label, font=(FONT, 12), width=12,
+                          command=lambda n=name: self.rate(n)).grid(
+                              row=number // 2, column=number % 2, padx=4, pady=3)
         else:
             tk.Label(self.answer_area, text=f"오답. 등록된 뜻: {', '.join(question['meanings'])}",
                      font=(FONT, 12), fg="#c0392b").pack(pady=(0, 6))
